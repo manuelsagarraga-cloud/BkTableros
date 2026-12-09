@@ -139,6 +139,21 @@ body{font-family:var(--ff);background:var(--bg);color:var(--c0);font-size:14px;l
 .leg-inline i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .tbl th.num,.tbl td.num{text-align:right}
 .fsel{max-width:200px;text-overflow:ellipsis}
+/* Selector múltiple (Proveedor): botón + panel con buscador y casillas */
+.ms{position:relative;display:inline-block}
+.ms-btn{text-align:left;min-width:110px;max-width:220px;overflow:hidden;white-space:nowrap}
+.ms-btn.on{border-color:var(--ac);color:var(--ac);font-weight:700}
+.ms-pop{position:absolute;top:calc(100% + 4px);left:0;z-index:30;width:min(280px,80vw);background:var(--el);border:1px solid var(--b0);border-radius:6px;box-shadow:var(--shm);padding:8px}
+.ms-q{width:100%;padding:6px 8px;font-size:12px;font-family:var(--ff);border:1px solid var(--b0);border-radius:4px;background:var(--bg);color:var(--c0);outline:none;margin-bottom:6px}
+.ms-q:focus{border-color:var(--ac)}
+.ms-list{max-height:260px;overflow-y:auto}
+.ms-it{display:flex;align-items:center;gap:8px;padding:5px 4px;font-size:12px;border-radius:3px;cursor:pointer}
+.ms-it:hover{background:var(--bg1)}
+.ms-it input{accent-color:var(--ac);flex-shrink:0}
+.ms-it span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-none{padding:8px 4px;font-size:12px;color:var(--c2)}
+.ms-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid var(--b1);font-size:11px;color:var(--c2)}
+@media(max-width:700px){.filters .ms{flex:1 1 40%}.filters .ms .fsel{width:100%;max-width:none}}
 :root[data-theme="dark"] .hdr-title,:root[data-theme="dark"] .fclr{color:#ee5d62}
 .tag-prov{background:rgba(158,1,1,.09);color:var(--prov)}
 .tag-bvk{background:rgba(217,119,6,.12);color:var(--bvk)}
@@ -716,7 +731,7 @@ function HBars({rows,selected,onSelect,fmt,limit=10}){
   const max=Math.max(...list.map(r=>Math.max(r.parts.reduce((s,p)=>s+Math.max(p.value,0),0),0)),1);
   return <div>
     {shown.map(r=>{
-      const sel=selected===r.key,dim=selected!=='all'&&!sel;
+      const multi=Array.isArray(selected),sel=multi?selected.includes(r.key):selected===r.key,dim=(multi?selected.length>0:selected!=='all')&&!sel;
       return <div key={r.key} className={`hb-row${sel?' sel':''}${dim?' dim':''}`} onClick={()=>onSelect(r.key)} title={`${r.key}\n`+r.parts.filter(p=>p.value).map(p=>`${p.label}: ${fmt(p.value)}`).join('\n')}>
         <span className="hb-l">{r.key}</span>
         <span className="hb-track">{r.parts.map(p=>p.value>0&&<span key={p.label} style={{width:(p.value/max*100)+'%',background:p.color}}/>)}</span>
@@ -724,6 +739,36 @@ function HBars({rows,selected,onSelect,fmt,limit=10}){
       </div>;
     })}
     {list.length>limit&&<button className="fclr" style={{marginTop:4}} onClick={()=>setAll(v=>!v)}>{all?'Ver menos':`Ver los ${list.length}`}</button>}
+  </div>;
+}
+
+/* ═══════ Selector múltiple con buscador ═══════ */
+/* value: array de elegidos (vacío = todos) · onChange(nuevoArray) */
+function MultiSel({options,value,onChange,todos='Todos',plural='elegidos'}){
+  const[open,setOpen]=useState(false);
+  const[q,setQ]=useState('');
+  const ref=useRef(null);
+  useEffect(()=>{
+    if(!open) return;
+    const fuera=e=>{if(ref.current&&!ref.current.contains(e.target))setOpen(false)};
+    const esc=e=>{if(e.key==='Escape')setOpen(false)};
+    document.addEventListener('mousedown',fuera);document.addEventListener('keydown',esc);
+    return()=>{document.removeEventListener('mousedown',fuera);document.removeEventListener('keydown',esc)};
+  },[open]);
+  const norm=t=>t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+  const lista=options.filter(o=>norm(o).includes(norm(q)));
+  const label=value.length===0?todos:value.length===1?value[0]:value.length+' '+plural;
+  const alternar=o=>onChange(value.includes(o)?value.filter(x=>x!==o):[...value,o]);
+  return <div className="ms" ref={ref}>
+    <button type="button" className={'fsel ms-btn'+(value.length?' on':'')} onClick={()=>{setOpen(o=>!o);setQ('')}} title={value.join(', ')} aria-expanded={open}>{label}</button>
+    {open&&<div className="ms-pop">
+      <input className="ms-q" autoFocus placeholder="Buscar…" value={q} onChange={e=>setQ(e.target.value)}/>
+      <div className="ms-list">
+        {lista.map(o=><label key={o} className="ms-it"><input type="checkbox" checked={value.includes(o)} onChange={()=>alternar(o)}/><span title={o}>{o}</span></label>)}
+        {!lista.length&&<div className="ms-none">Sin resultados</div>}
+      </div>
+      <div className="ms-ft"><span>{value.length?value.length+(value.length===1?' elegido':' elegidos'):'Elegí uno o más'}</span><button type="button" className="fclr" onClick={()=>onChange([])}>Limpiar</button></div>
+    </div>}
   </div>;
 }
 
@@ -746,7 +791,7 @@ function Frescura({fecha,ult}){
 }
 
 /* ═══════ APP ═══════ */
-const FILTROS_VACIOS={obra:'all',prov:'all',destino:'all',estado:'all',rubro:'all',material:'all',venc:'all',desde:'',hasta:'',pend:false};
+const FILTROS_VACIOS={obra:'all',prov:[],destino:'all',estado:'all',rubro:'all',material:'all',venc:'all',desde:'',hasta:'',pend:false};
 const NOMBRE_FILTRO={obra:'Obra',prov:'Proveedor',destino:'Saldo a cuenta de',estado:'Estado de pago',rubro:'Rubro',material:'Material',venc:'Vencimiento'};
 const PAGE=150;
 
@@ -760,7 +805,8 @@ function App({user,onLogout}){
   const[F,setF]=useState(FILTROS_VACIOS);
   const setFil=useCallback((k,v)=>setF(f=>({...f,[k]:v})),[]);
   /* Clic en gráfico: selecciona, y si ya estaba seleccionado lo suelta */
-  const toggle=useCallback((k,v)=>setF(f=>({...f,[k]:f[k]===v?'all':v})),[]);
+  /* Proveedor admite varios a la vez (array): cada clic suma o saca uno. El resto de los filtros son de a uno. */
+  const toggle=useCallback((k,v)=>setF(f=>k==='prov'?{...f,prov:f.prov.includes(v)?f.prov.filter(x=>x!==v):[...f.prov,v]}:{...f,[k]:f[k]===v?'all':v}),[]);
 
   const[sortCol,setSortCol]=useState('saldoPesos');
   const[sortDir,setSortDir]=useState('desc');
@@ -804,7 +850,7 @@ function App({user,onLogout}){
   },[]);
 
   const resetFilters=useCallback(()=>setF(FILTROS_VACIOS),[]);
-  const fCount=Object.keys(FILTROS_VACIOS).filter(k=>k!=='hasta'&&(k==='desde'?(F.desde||F.hasta):F[k]!==FILTROS_VACIOS[k])).length;
+  const fCount=Object.keys(FILTROS_VACIOS).filter(k=>k!=='hasta'&&(k==='desde'?(F.desde||F.hasta):k==='prov'?F.prov.length>0:F[k]!==FILTROS_VACIOS[k])).length;
 
   /* Montos según moneda */
   const usd=moneda==='usd';
@@ -817,7 +863,7 @@ function App({user,onLogout}){
   const pasa=useCallback((inv,except)=>{
     if(usd?!inv.importeUSD:!inv.importePesos&&!inv.saldoPesos) return false;
     if(except!=='obra'&&F.obra!=='all'&&inv.obra!==F.obra) return false;
-    if(except!=='prov'&&F.prov!=='all'&&inv.proveedor!==F.prov) return false;
+    if(except!=='prov'&&F.prov.length&&!F.prov.includes(inv.proveedor)) return false;
     if(except!=='destino'&&F.destino!=='all'&&inv.destino!==F.destino) return false;
     if(except!=='estado'&&F.estado!=='all'&&inv.estadoPago!==F.estado) return false;
     if(except!=='rubro'&&F.rubro!=='all'&&inv.rubro!==F.rubro) return false;
@@ -910,7 +956,7 @@ function App({user,onLogout}){
     const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Pagos');
     XLSX.writeFile(wb,`Pagos_${new Date().toISOString().slice(0,10)}.xlsx`,{cellDates:true});
   },[sorted,curr,kImp,kPag,kSal]);
-  const activos=Object.keys(NOMBRE_FILTRO).filter(k=>F[k]!=='all');
+  const activos=Object.keys(NOMBRE_FILTRO).filter(k=>k!=='prov'&&F[k]!=='all');
 
   if(loading) return <div style={{height:'100vh',display:'flex',alignItems:'center',justifyContent:'center'}}><div className="ld"><div className="sp"/><span>Cargando Excel...</span></div></div>;
 
@@ -957,10 +1003,7 @@ function App({user,onLogout}){
         {data&&data.obras.map(o=><option key={o} value={o}>{o}</option>)}
       </select>
       <span className="fl">Proveedor</span>
-      <select className="fsel" value={F.prov} onChange={e=>setFil('prov',e.target.value)}>
-        <option value="all">Todos</option>
-        {data&&data.proveedores.map(p=><option key={p} value={p}>{p}</option>)}
-      </select>
+      <MultiSel options={data?data.proveedores:[]} value={F.prov} onChange={v=>setFil('prov',v)} todos="Todos" plural="proveedores"/>
       <span className="fl">Saldo a cuenta de</span>
       <select className="fsel" value={F.destino} onChange={e=>setFil('destino',e.target.value)}>
         <option value="all">Todos</option>
@@ -1033,6 +1076,7 @@ function App({user,onLogout}){
         <div className="chips">
           <span>Clic en cualquier gráfico, barra o tarjeta para filtrar · clic de nuevo para soltar</span>
           {activos.map(k=><span key={k} className="chip" onClick={()=>setFil(k,'all')} title="Quitar filtro">{NOMBRE_FILTRO[k]}: {F[k]} ✕</span>)}
+          {F.prov.map(p=><span key={'prov-'+p} className="chip" onClick={()=>toggle('prov',p)} title="Quitar filtro">Proveedor: {p} ✕</span>)}
           {F.pend&&<span className="chip" onClick={()=>setFil('pend',false)}>Solo pendientes ✕</span>}
         </div>
 
