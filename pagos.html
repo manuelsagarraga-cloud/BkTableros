@@ -99,6 +99,9 @@ body{font-family:var(--ff);background:var(--bg);color:var(--c0);font-size:14px;l
 .origen-badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;white-space:nowrap}
 .origen-badge.ok{background:rgba(16,185,129,.12);color:var(--ok)}
 .origen-badge.warn{background:rgba(245,158,11,.14);color:var(--warn)}
+/* Última actualización del Excel (mismo criterio de colores que 'Avance cargado al…' en BuildPlan) */
+.fresh{font-family:var(--fm);font-size:11px;padding:2px 7px;border-radius:2px;white-space:nowrap}
+.fresh.ok{background:rgba(16,185,129,.1);color:var(--ok)}.fresh.mid{background:rgba(245,158,11,.12);color:var(--warn)}.fresh.old{background:rgba(239,68,68,.1);color:var(--err)}
 .aviso{padding:8px 16px;font-size:12px;background:var(--acbg,rgba(158,1,1,.07));border-bottom:1px solid var(--b0);cursor:pointer}
 .logout-btn:hover{color:var(--err);border-color:var(--err);background:rgba(239,68,68,.05)}
 /* ── Saldos por destino + gráficos clicables ── */
@@ -731,6 +734,17 @@ function useTheme(){
   return[t,useCallback(()=>setT(v=>v==='light'?'dark':'light'),[])];
 }
 
+/* ═══════ Última actualización del Excel ═══════ */
+/* fecha = cuándo se subió el Excel al almacenamiento privado; ult = fecha de la factura más reciente cargada */
+function Frescura({fecha,ult}){
+  if(!fecha||isNaN(fecha)) return null;
+  const n=Math.floor((Date.now()-fecha)/86400000);
+  const cls=n>30?'old':n>10?'mid':'ok';
+  return <span className={'fresh '+cls} title={'Excel subido el '+fecha.toLocaleString('es-AR')+(ult?' · Última factura cargada: '+fmtDate(ult):'')}>
+    Datos al {fmtDate(fecha)} · {n<=0?'hoy':'hace '+n+' d'}
+  </span>;
+}
+
 /* ═══════ APP ═══════ */
 const FILTROS_VACIOS={obra:'all',prov:'all',destino:'all',estado:'all',rubro:'all',material:'all',venc:'all',desde:'',hasta:'',pend:false};
 const NOMBRE_FILTRO={obra:'Obra',prov:'Proveedor',destino:'Saldo a cuenta de',estado:'Estado de pago',rubro:'Rubro',material:'Material',venc:'Vencimiento'};
@@ -755,6 +769,7 @@ function App({user,onLogout}){
   const[origen,setOrigen]=useState(null);
   const[subiendo,setSubiendo]=useState(false);
   const[aviso,setAviso]=useState(null);
+  const[actualizado,setActualizado]=useState(null); /* cuándo se subió el Excel que se está mostrando */
 
   /* Load Excel: primero el bucket privado; si todavía no está, el archivo del repo (solo mientras dure la migración) */
   useEffect(()=>{
@@ -763,6 +778,10 @@ function App({user,onLogout}){
         const{data:blob,error:e}=await sb.storage.from(PAGOS_BUCKET).download(PAGOS_PATH);
         if(e||!blob)throw e||new Error('sin archivo');
         setData(parseExcel(new Uint8Array(await blob.arrayBuffer())));setOrigen('privado');
+        /* Fecha de subida: metadatos del objeto en Storage. Si no se pueden leer, simplemente no se muestra el indicador. */
+        try{const{data:ls}=await sb.storage.from(PAGOS_BUCKET).list('',{limit:100,search:PAGOS_PATH});
+          const o=(ls||[]).find(x=>x.name===PAGOS_PATH),f=o&&(o.updated_at||o.created_at);
+          if(f)setActualizado(new Date(f))}catch(_){}
       }catch(_){setError('todavía no se subió el Excel de pagos, o tu usuario no tiene acceso')}
       setLoading(false);
     })();
@@ -774,11 +793,12 @@ function App({user,onLogout}){
     try{d=parseExcel(new Uint8Array(await file.arrayBuffer()))}
     catch(err){setError('El archivo no se pudo leer: '+err.message);return}
     setData(d);setError(null);setOrigen('local');setF(FILTROS_VACIOS);
+    setActualizado(file.lastModified?new Date(file.lastModified):new Date()); /* hasta confirmar el guardado, vale la fecha del archivo */
     setSubiendo(true);
     try{
       const{error:e}=await sb.storage.from(PAGOS_BUCKET).upload(PAGOS_PATH,file,{upsert:true,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
       if(e)throw e;
-      setOrigen('privado');setAviso('Excel actualizado y guardado en el almacenamiento privado.'+(d.reemplazadas.length?` Se usan las hojas nuevas e ignoran: ${d.reemplazadas.join(', ')}.`:''));
+      setOrigen('privado');setActualizado(new Date());setAviso('Excel actualizado y guardado en el almacenamiento privado.'+(d.reemplazadas.length?` Se usan las hojas nuevas e ignoran: ${d.reemplazadas.join(', ')}.`:''));
     }catch(e){setAviso('Se muestra el Excel, pero no se pudo guardar en el almacenamiento privado: '+(e.message||e)+'. Revisá que el bucket "'+PAGOS_BUCKET+'" exista.')}
     finally{setSubiendo(false)}
   },[]);
@@ -868,6 +888,7 @@ function App({user,onLogout}){
   const doSort=col=>{if(sortCol===col)setSortDir(d=>d==='desc'?'asc':'desc');else{setSortCol(col);setSortDir('desc')}};
   const arrow=col=>sortCol===col||(col==='saldo'&&sortCol==='saldoPesos')?(sortDir==='asc'?' ↑':' ↓'):'';
 
+  const ultFC=useMemo(()=>{if(!data)return null;let m=null;data.invoices.forEach(i=>{if(i.fechaFC&&(!m||i.fechaFC>m))m=i.fechaFC});return m},[data]);
   const estadosMat=useMemo(()=>data?[...new Set(data.invoices.map(i=>i.estadoMaterial))].sort():[],[data]);
   /* Vencimientos del saldo pendiente (con todos los filtros salvo el de vencimiento) */
   const vencData=useMemo(()=>{
@@ -920,6 +941,7 @@ function App({user,onLogout}){
           {subiendo?'Subiendo…':'↑ Actualizar Excel'}
           <input type="file" accept=".xlsx,.xls" style={{display:'none'}} disabled={subiendo} onChange={e=>{const f=e.target.files[0];e.target.value='';if(f)handleLocalFile(f)}}/>
         </label>
+        <Frescura fecha={actualizado} ult={ultFC}/>
         <span style={{fontSize:11,color:'var(--c2)',fontFamily:'var(--fm)'}}>{filtered.length} ítems</span>
         <button className="btn-i" onClick={togTheme}>{theme==='light'?'🌙':'☀️'}</button>
         <span style={{fontSize:11,color:'var(--c2)',maxWidth:120,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}} title={user.email}>{user.email.split('@')[0]}</span>

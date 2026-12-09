@@ -94,6 +94,7 @@ body{font-family:var(--ff);background:var(--dark);color:var(--white);min-height:
       <div class="card-bar dark"></div>
       <h2>Programación de Pagos</h2>
       <p>Facturas de proveedores por obra, estado de pago cliente y Bauvek, estado de material. Pesos y dólares.</p>
+      <span class="live" id="pg-live"></span>
       <span class="tag">Administración</span>
     </a>
 
@@ -135,7 +136,7 @@ function mostrar(t){
     const u=document.createElement('span');u.textContent=(c.email||'')+' · ';
     const b=document.createElement('button');b.className='foot-out';b.textContent='Salir';b.onclick=salir;
     $('foot').append(u,b);
-    resumen(t);
+    resumen(t);resumenPagos(t);
   }else if(!t){setTimeout(()=>$('em').focus(),0)}
 }
 /* Cuántos cronogramas hay y cuándo se actualizaron (índice privado) */
@@ -144,6 +145,14 @@ async function resumen(t){
     if(!r.ok)return;const m=await r.json();
     const d=m.generated?new Date(m.generated).toLocaleDateString('es-AR',{day:'numeric',month:'long',year:'numeric'}):null;
     $('bp-live').textContent=(m.projects||[]).length+' cronogramas'+(d?' · actualizados el '+d:'');
+  }catch(e){}
+}
+/* Cuándo se subió por última vez el Excel de pagos (fecha del objeto en el bucket privado) */
+async function resumenPagos(t){
+  try{const r=await fetch(SB_URL+'/storage/v1/object/list/pagos',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+t},cache:'no-cache',body:JSON.stringify({prefix:'',search:'programacion-gastos.xlsx',limit:100})});
+    if(!r.ok)return;const l=await r.json();
+    const o=(Array.isArray(l)?l:[]).find(x=>x.name==='programacion-gastos.xlsx'),f=o&&(o.updated_at||o.created_at);
+    if(f)$('pg-live').textContent='Excel actualizado el '+new Date(f).toLocaleDateString('es-AR',{day:'numeric',month:'long',year:'numeric'});
   }catch(e){}
 }
 $('login').addEventListener('submit',async e=>{
