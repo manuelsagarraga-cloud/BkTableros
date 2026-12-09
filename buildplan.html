@@ -1159,7 +1159,10 @@ function parseMSPDI(xmlText){
   /* Fecha de estado de MS Project: hasta cuándo está reportado el avance */
   const sdTxt=g(doc.documentElement,'StatusDate');
   const statusDate=sdTxt&&!/^1984/.test(sdTxt)?new Date(sdTxt):null;
-  return{tasks:allTasks,roots,uidMap,resources:resList,rawRes:Object.values(res),statusDate,
+  /* Última vez que se guardó el XML en MS Project */
+  const lsTxt=g(doc.documentElement,'LastSaved');
+  const lastSaved=lsTxt?new Date(lsTxt):null;
+  return{tasks:allTasks,roots,uidMap,resources:resList,rawRes:Object.values(res),statusDate,lastSaved,
     minDate:minD,maxDate:maxD,hasBL,contractors:[...contractors].sort(),
     rubros:[...rubros].sort(),niveles:[...niveles].sort(),tableros:[...tableros].sort(),
     hasAlcance:alcInfo.ok,obraRootName:alcInfo.root?alcInfo.root.name:null};
@@ -1426,6 +1429,13 @@ function Frescura({sd,short}){
   const cls=n>30?'old':n>10?'mid':'ok';
   return <span className={'fresh '+cls} title={'Fecha de estado del XML: '+fD(sd)}>{short?`Avance al ${fD(sd)}`:`Avance cargado al ${fD(sd)}`} · hace {n} d</span>;
 }
+function UltimaAct({lastSaved,modified}){
+  const d=lastSaved||(modified?new Date(modified):null);
+  if(!d||isNaN(d))return null;
+  const n=daysAgo(d);
+  const cls=n>30?'old':n>10?'mid':'ok';
+  return <span className={'fresh '+cls} title={'Última modificación del archivo: '+fD(d)}>Archivo: {fD(d)} · hace {n} d</span>;
+}
 /* ═══════ Dashboard por proyecto ═══════ */
 function ProjDash({data,health,proj}){
   if(!data)return null;
@@ -1457,6 +1467,7 @@ function ProjDash({data,health,proj}){
       {proj.cliente&&<span>👤 {proj.cliente}</span>}
       {proj.lote&&<span>📌 {proj.lote}</span>}
       <Frescura sd={data.statusDate}/>
+      <UltimaAct lastSaved={data.lastSaved} modified={proj?.modified}/>
     </div>}
     {/* Semáforo banner */}
     {h&&<div style={{marginBottom:20,background:'var(--bg-el)',border:`2px solid ${semaColor}`,borderRadius:'var(--r-m)',padding:16}}>
@@ -4189,6 +4200,7 @@ function App({onLogout,empInfo=BAUVEK,isAdmin=false}){
           {m2t>0&&<span className="mono">{Math.round(m2t)} m²</span>}
           {estado==='En pausa'&&<span style={{color:'var(--warn)'}}>En pausa</span>}
           {p.avisos&&p.avisos.length>0&&<span title={'Revisar en MS Project:\n• '+p.avisos.join('\n• ')} style={{color:'var(--q)',cursor:'help'}}>{p.avisos.length} aviso{p.avisos.length>1?'s':''} de datos</span>}
+          {(()=>{const ls=d?.lastSaved||(p.modified?new Date(p.modified):null);if(!ls||isNaN(ls))return null;const n=daysAgo(ls);const cls=n>30?'var(--err)':n>10?'var(--warn)':'var(--c2)';return <span style={{color:cls}} title={'Última modificación: '+fD(ls)}>📄 {fD(ls)}</span>})()}
         </div>
         {h&&<Fragment>
           <div className="pcard2-bar"><div className="pcard2-fill" style={{width:`${h.avg}%`,background:dotColor}}/>{h.esp!==null&&h.avg<100&&<span className="pcard2-plan" style={{left:`calc(${Math.min(h.esp,100)}% - 1px)`}} title={`Plan: ${h.esp} %`}/>}</div>
