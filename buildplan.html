@@ -651,6 +651,12 @@ button.logo{border:none;background:none;color:var(--c0);font-family:var(--ff);fo
 .sc-k{display:inline-block;width:14px;height:0;border-top:2px solid;margin-right:5px;vertical-align:3px}
 .sc-k.bl{border-top:2px dashed var(--bar-bl)}.sc-k.cr{border-color:var(--c1)}.sc-k.real{width:9px;height:9px;border:none;border-radius:50%;background:var(--ac);vertical-align:0}
 .sc-note{font-size:11px;color:var(--c2);margin-top:4px}
+.sc-how{font-size:12px;color:var(--c1);line-height:1.5;margin-top:8px;padding-top:8px;border-top:1px solid var(--b1)}
+.sc-how b{color:var(--c0)}
+.dem-exp{font-size:12px;color:var(--c1);line-height:1.5;margin:0 0 12px;padding:10px 12px;border-left:3px solid var(--b0);background:var(--bg-2);border-radius:3px}
+.dem-exp b{color:var(--c0)}
+.dem-h{font-size:11px;font-weight:600;color:var(--c2);text-transform:uppercase;letter-spacing:.5px;margin:0 0 6px}
+.kpi .kpi-d{font-size:11px;color:var(--c2);margin-top:6px;line-height:1.35}
 
 /* Abastecimiento */
 .abast-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 24px;border-bottom:1px solid var(--b1);background:var(--bg-el)}
@@ -1602,12 +1608,19 @@ function SCurve({data}){
         <circle cx={X(m.now)} cy={Y(m.real)} r="5" fill="var(--ac)" stroke="var(--bg-el)" strokeWidth="2"/>
         <text x={X(m.now)+(X(m.now)>W-120?-8:8)} y={Y(m.real)-8} fontSize="12" fontWeight="700" fill="var(--ac)" fontFamily="var(--fm)" textAnchor={X(m.now)>W-120?'end':'start'}>{m.real}% real</text></g>}
     </svg></div>
+    <div className="sc-how">
+      <b>Cómo leerla.</b> El eje vertical es el avance acumulado de la obra, ponderado por duración (una tarea larga pesa más que una corta).
+      {m.hasBL?<Fragment> La línea <b>punteada</b> es la línea base: cómo se planificó.</Fragment>:<Fragment> Esta obra no tiene línea base guardada, por eso solo se ve el cronograma actual.</Fragment>}
+      {' '}La línea <b>gris</b> es el cronograma tal como está programado hoy, y el <b>punto</b> es el avance real cargado en MS Project.
+      {m.hasBL&&<Fragment> Si el punto queda por debajo de la línea base, la obra lleva menos avance del que se planificó para hoy{gap!==null?` (hoy: ${gap<0?`${-gap} puntos por debajo`:gap>0?`${gap} puntos por encima`:'justo en línea'})`:''}.</Fragment>}
+      {' '}Esto mide <b>avance</b>; el plazo contra lo contratado se ve en el bloque de abajo.
+    </div>
     <div className="sc-note">El real es un único punto: MS Project no guarda la historia del avance. La tendencia semanal se va a ver cuando el avance se guarde todas las semanas.</div>
   </div>;
 }
 
 /* ═══════ Demoras sub-tab ═══════ */
-function DemorasView({data}){
+function DemorasView({data,health}){
   if(!data)return null;
   const[view,setView]=useState('table');
   const[sortCol,setSortCol]=useState('devFin');
@@ -1641,22 +1654,38 @@ function DemorasView({data}){
   const late=withDev.filter(r=>r.devFin>2).length;
   const early=withDev.filter(r=>r.devFin<-2).length;
   const avgDev=withDev.length?Math.round(withDev.reduce((s,r)=>s+r.devFin,0)/withDev.length):0;
+  const pc=n=>withDev.length?Math.round(n*100/withDev.length):0;
 
   if(!rows.length)return <div className="dash"><SCurve data={data}/><div style={{textAlign:'center',color:'var(--c2)',padding:40}}>Este proyecto no tiene datos de línea base en el XML. Para ver demoras, se necesita guardar al menos una línea base en MS Project antes de exportar.</div></div>;
 
   return <div className="dash">
     <SCurve data={data}/>
-    <div className="dgrid">
-      <div className="kpi"><div className="kpi-v">{rows.length}</div><div className="kpi-l">Con baseline</div></div>
-      <div className="kpi ok"><div className="kpi-v" style={{color:'var(--ok)'}}>{onTime}</div><div className="kpi-l">En fecha (±2d)</div></div>
-      <div className="kpi err"><div className="kpi-v" style={{color:'var(--err)'}}>{late}</div><div className="kpi-l">Atrasadas</div></div>
-      <div className="kpi" style={{borderLeftColor:early?'var(--ok)':'var(--c2)'}}><div className="kpi-v" style={{color:'var(--ok)'}}>{early}</div><div className="kpi-l">Adelantadas</div></div>
-      <div className="kpi" style={{borderLeftColor:avgDev>0?'var(--err)':avgDev<0?'var(--ok)':'var(--c2)'}}><div className="kpi-v" style={{color:avgDev>0?'var(--err)':avgDev<0?'var(--ok)':'var(--c0)'}}>{avgDev>0?'+':''}{avgDev}d</div><div className="kpi-l">Desvío promedio</div></div>
+    {health&&health.hasContratada&&<div style={{marginBottom:14}}>
+      <div className="dem-h">Contra lo contratado</div>
+      <PlazoRow h={health}/>
+      <div className="sc-note" style={{marginTop:6}}>Es el plazo de la obra completa: fin proyectado en el cronograma contra el fin de la tarea "Contratada". Es lo que se le debe al cliente; lo de abajo mide el cumplimiento del plan, tarea por tarea.</div>
+    </div>}
+    <div className="dem-h">Contra la línea base · tarea por tarea</div>
+    <div className="dem-exp">
+      <b>Qué estás viendo.</b> Cada tarea se compara con la línea base (Baseline {rows[0]?.blNum}{rows[0]?.blStart?`, con inicio el ${fD(rows[0].blStart)}`:''}), que es cómo se planificó. <b>Δ Fin</b> = fin actual de la tarea − fin en la línea base, en días: <b>positivo es atraso</b>, negativo es adelanto. Se considera "en fecha" hasta 2 días de diferencia. Las tareas sin línea base (por ejemplo las agregadas después) no entran en estos números.
+    </div>
+    <div className="dgrid" style={{gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))'}}>
+      <div className="kpi"><div className="kpi-v">{rows.length}</div><div className="kpi-l">Con línea base</div>
+        <div className="kpi-d">Tareas que tienen fecha de línea base. Son las únicas que se cuentan en las demás tarjetas{withDev.length<rows.length?` (de estas, ${withDev.length} tienen fecha de fin para comparar)`:''}.</div></div>
+      <div className="kpi ok"><div className="kpi-v" style={{color:'var(--ok)'}}>{onTime}</div><div className="kpi-l">En fecha (±2 d)</div>
+        <div className="kpi-d">{pc(onTime)}% de las tareas · su fin actual está a 2 días o menos del fin de la línea base.</div></div>
+      <div className="kpi err"><div className="kpi-v" style={{color:'var(--err)'}}>{late}</div><div className="kpi-l">Atrasadas</div>
+        <div className="kpi-d">{pc(late)}% de las tareas · terminan más de 2 días después de lo planificado en la línea base.</div></div>
+      <div className="kpi" style={{borderLeftColor:early?'var(--ok)':'var(--c2)'}}><div className="kpi-v" style={{color:'var(--ok)'}}>{early}</div><div className="kpi-l">Adelantadas</div>
+        <div className="kpi-d">{pc(early)}% de las tareas · terminan más de 2 días antes de lo planificado.</div></div>
+      <div className="kpi" style={{borderLeftColor:avgDev>0?'var(--err)':avgDev<0?'var(--ok)':'var(--c2)'}}><div className="kpi-v" style={{color:avgDev>0?'var(--err)':avgDev<0?'var(--ok)':'var(--c0)'}}>{avgDev>0?'+':''}{avgDev}d</div><div className="kpi-l">Desvío promedio</div>
+        <div className="kpi-d">Promedio simple del Δ Fin de todas las tareas: una tarea chica pesa igual que una grande. Sirve de tendencia; no es el desvío de la obra (ese es el plazo contra lo contratado).</div></div>
     </div>
 
     <div style={{marginBottom:12,display:'flex',alignItems:'center',gap:8}}>
       <div className="dst" style={{margin:0}}>Detalle de desvíos — Línea base {rows[0]?.blNum}{rows[0]?.blStart?` (${fD(rows[0].blStart)})`:''}</div>
     </div>
+    <div className="sc-note" style={{marginBottom:8}}>LB = línea base. Δ Inicio y Δ Fin son días entre la fecha de la línea base y la actual. <span style={{color:'var(--err)'}}>Rojo</span>: más de 2 días de atraso · <span style={{color:'var(--ok)'}}>verde</span>: más de 2 días adelantada · gris: en fecha. Clic en un encabezado para ordenar.</div>
 
     <table className="dt">
       <thead><tr>
@@ -1693,6 +1722,7 @@ function DemorasView({data}){
       if(entries.length<2)return null;
       return <div style={{marginTop:20}}>
         <div className="dst">Desvío por contratista</div>
+        <div className="sc-note" style={{marginBottom:8}}>La misma cuenta contra la línea base, agrupada por contratista. "Desvío prom." es el promedio del Δ Fin de sus tareas: positivo es atraso.</div>
         <table className="dt"><thead><tr><th>Contratista</th><th style={{width:50}}>Tareas</th><th style={{width:70}}>Atrasadas</th><th style={{width:75}}>Adelantadas</th><th style={{width:75}}>Desvío prom.</th></tr></thead>
         <tbody>{entries.map(([n,d])=>{const avg2=d.tot?Math.round(d.sumDev/d.tot):0;return <tr key={n}><td style={{fontWeight:500}}>{n}</td><td className="mono">{d.tot}</td><td className="mono" style={{color:d.late?'var(--err)':'var(--c2)'}}>{d.late}</td><td className="mono" style={{color:d.early?'var(--ok)':'var(--c2)'}}>{d.early}</td><td className="mono"><span className={avg2>2?'dev-pos':avg2<-2?'dev-neg':'dev-zero'}>{avg2>0?'+':''}{avg2}d</span></td></tr>})}</tbody></table>
       </div>;
@@ -4525,7 +4555,7 @@ function App({onLogout,empInfo=BAUVEK,isAdmin=false}){
     {!aLoading&&aData&&sub==='mes'&&<MonthView data={aData}/>}
     {!aLoading&&aData&&sub==='abast'&&<AbastView matKey={active+(computoData[active]?.loaded?':ok':computoData[active]?.needLogin?':login':':x')} data={aData} computoData={computoData[active]||null} visTasks={visTasks} onLogin={()=>{setComputoData({});setComputoAuth(n=>n+1)}}/>}
     {!aLoading&&aData&&sub==='dash'&&<ProjDash data={aData} health={healthMap[active]} proj={aProj}/>}
-    {!aLoading&&aData&&sub==='demoras'&&<DemorasView data={aData}/>}
+    {!aLoading&&aData&&sub==='demoras'&&<DemorasView data={aData} health={healthMap[active]}/>}
 
     <Tooltip info={ttInfo} computoData={computoData[active]||null}/>
     {showSrch&&<SearchModal onClose={()=>setShowSrch(false)}/>}
