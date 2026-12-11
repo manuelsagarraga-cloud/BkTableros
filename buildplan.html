@@ -360,6 +360,22 @@ body{font-family:var(--ff);background:var(--bg-0);color:var(--c0);font-size:14px
 .pc-plan-v{font-weight:700;color:var(--c0)}
 .pc-gap{font-weight:700}
 .pc-plan-src{font-size:10px;color:var(--c2);text-transform:uppercase;letter-spacing:.4px}
+/* Plazo contra lo contratado: el dato principal de cada obra */
+.pc-plazo{display:flex;align-items:center;gap:12px;padding:8px 10px;margin:2px 0;border-left:4px solid var(--pz);background:var(--bg-2);border-radius:3px}
+.pc-plazo-d{font-size:20px;font-weight:700;color:var(--pz);white-space:nowrap;line-height:1}
+.pc-plazo-t{font-size:11px;line-height:1.4;color:var(--c1);min-width:0}
+.pc-plazo-t b{display:block;font-size:13px;color:var(--c0)}
+/* Leyenda de las tarjetas */
+.cleg{margin:0 0 12px;border:1px solid var(--b1);border-radius:var(--r-m);background:var(--bg-el);font-size:12px;color:var(--c1)}
+.cleg>summary{cursor:pointer;padding:8px 12px;font-weight:600;color:var(--c0);list-style:none}
+.cleg>summary::-webkit-details-marker{display:none}
+.cleg>summary::before{content:'▸ ';color:var(--c2)}
+.cleg[open]>summary::before{content:'▾ '}
+.cleg-g{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;padding:4px 12px 12px;line-height:1.45}
+.cleg-g dt{font-weight:600;color:var(--c0)}
+.cleg-g dd{margin:0}
+.cleg-g .cleg-main{color:var(--ac)}
+@media(max-width:700px){.cleg-g{grid-template-columns:1fr;gap:0 0}.cleg-g dd{margin-bottom:8px}}
 .pc-tr{margin-left:auto;display:inline-flex}
 .pc-con{border-top:1px dashed var(--b1);padding-top:6px;display:flex;flex-direction:column;gap:3px;font-size:11px}
 .pc-con-h{display:flex;gap:8px;align-items:baseline;color:var(--c1)}
@@ -2134,12 +2150,14 @@ function PortfolioGantt({projList,projData,metaList,healthMap,onOpenObra}){
     if(r.type==='obra'){
       const s=r.sum;if(!s.start||!s.finish)return null;
       const x=d2x(s.start),bw=Math.max(d2x(s.finish)-x,2);const h=r.o.key&&healthMap?.[r.o.key];
+      const dvp=plazoInfo(h),fcX=h&&h.hasContratada&&h.finContratado&&!isNaN(h.finContratado)?d2x(h.finContratado):null;
       return <g key={r.key}>
         {showBL&&s.blS&&s.blF&&<rect x={d2x(s.blS)} y={cy+8} width={Math.max(d2x(s.blF)-d2x(s.blS),2)} height={4} rx="1" fill="var(--bar-bl)" opacity=".8"/>}
         <rect x={x} y={cy-5} width={bw} height={10} rx="2" fill="var(--bar-sum)" opacity=".25"/>
         <rect x={x} y={cy-5} width={bw*s.avg/100} height={10} rx="2" fill="var(--bar-sum)"/>
         <path d={`M${x},${cy-5} L${x},${cy+9} M${x+bw},${cy-5} L${x+bw},${cy+9}`} stroke="var(--bar-sum)" strokeWidth="2"/>
-        {showLbl&&<text x={x+bw+8} y={cy+4} fontSize="11" fontWeight="700" fill="var(--c0)" fontFamily="var(--ff)">{r.o.label} · {s.avg}%{h&&h.desvioBruto!=null&&h.desvioBruto!==0?` · ${h.desvioBruto>0?'+':''}${h.desvioBruto}d`:''}</text>}
+        {fcX!==null&&<path d={`M${fcX},${cy-9} L${fcX},${cy+13}`} stroke={dvp?dvp.col:'var(--err)'} strokeWidth="2.5" strokeDasharray="3 2"><title>Fin contratado: {fD(h.finContratado)}</title></path>}
+        {showLbl&&<text x={Math.max(x+bw,fcX??0)+8} y={cy+4} fontSize="11" fontWeight="700" fill="var(--c0)" fontFamily="var(--ff)">{r.o.label} · {s.avg}%{dvp&&dvp.d!==0&&<tspan fill={dvp.col}>{` · ${_sg(dvp.d)}d vs contratado${dvp.neto?' (neto)':''}`}</tspan>}</text>}
       </g>;
     }
     const t=r.t;const st=gSt(t);
@@ -2190,6 +2208,8 @@ function PortfolioGantt({projList,projData,metaList,healthMap,onOpenObra}){
       <span><i style={{background:'var(--bar-bl)',height:4}}/>Línea base</span>
       <span><i style={{background:'var(--bar-ms)',transform:'rotate(45deg)',width:8,height:8}}/>Hito</span>
       <span><i style={{background:'var(--today)',width:2,height:12}}/>Hoy</span>
+      <span><i style={{background:'var(--err)',width:2,height:12}}/>Fin contratado</span>
+      <span style={{color:'var(--c2)'}}>"+Nd vs contratado": días del fin de obra después (+) o antes (−) del fin contratado; "neto" = ya descontados standby y lluvias/demoras</span>
       {!hasBL&&rows.length>0&&<span style={{color:'var(--warn)'}}>Las obras elegidas no tienen línea base guardada en el XML</span>}
     </div>
 
@@ -2567,6 +2587,59 @@ function PlanRow({h}){
     <span className="pc-gap mono" style={{color:col}}>{g===0?'en plan':`${g>0?'+':''}${g} pts`}</span>
     <span className="pc-plan-src">{h.espSrc}</span>
   </div>;
+}
+
+/* Plazo contra lo contratado, en palabras. Si hay standby o lluvias/demoras manda el desvío neto (igual que el semáforo). */
+const _sg=n=>(n>0?'+':'')+n;
+function plazoInfo(h){
+  if(!h||!h.hasContratada||h.desvioBruto===null||h.desvioBruto===undefined)return null;
+  const desc=(h.standbyDays||0)+(h.lluviaDays||0),neto=desc>0&&h.desvioNeto!==null;
+  if(h.color==='q')return{d:h.desvioBruto,neto:false,desc:0,col:'var(--q)',txt:'Revisar la fecha contratada o la tarea de obra'};
+  const d=neto?h.desvioNeto:h.desvioBruto;
+  const col=d<=0?'var(--ok)':d<=15?'var(--warn)':'var(--err)';
+  const txt=d>0?`${d} ${d===1?'día':'días'} después de lo contratado`:d===0?'Justo en la fecha contratada':`${-d} ${-d===1?'día':'días'} antes de lo contratado`;
+  return{d,neto,desc,col,txt};
+}
+function PlazoRow({h}){
+  const p=plazoInfo(h);if(!p)return null;
+  const partes=[];if(h.standbyDays>0)partes.push(`${h.standbyDays} d de standby`);if(h.lluviaDays>0)partes.push(`${h.lluviaDays} d de lluvias/demoras`);
+  const tip=`Fin de obra según el cronograma: ${fD(h.finObra)}. Fin contratado: ${fD(h.finContratado)}. Desvío bruto: ${_sg(h.desvioBruto)} d.`+(p.neto?` Se descuentan ${partes.join(' y ')}: desvío neto ${_sg(h.desvioNeto)} d.`:'');
+  return <div className="pc-plazo" style={{'--pz':p.col}} title={tip}>
+    <span className="pc-plazo-d mono">{_sg(p.d)} d</span>
+    <span className="pc-plazo-t"><b>{p.txt}</b>
+      Contratado {fD(h.finContratado)} · proyectado {fD(h.finObra)}
+      {p.neto&&<Fragment><br/>Bruto {_sg(h.desvioBruto)} d − {partes.join(' − ')} = <b style={{display:'inline',fontSize:'inherit',color:p.col}}>{_sg(h.desvioNeto)} d neto</b></Fragment>}
+    </span>
+  </div>;
+}
+
+/* Leyenda: qué significa cada dato de las tarjetas de obra. Queda abierta hasta que se la cierra; se recuerda la elección. */
+function CardLegend(){
+  const KEY='bp360_leyenda_tarjetas';
+  const[open,setOpen]=useState(()=>pgLoad(KEY,true));
+  return <details className="cleg" open={open} onToggle={e=>{const o=e.currentTarget.open;if(o!==open){setOpen(o);pgSave(KEY,o)}}}>
+    <summary>Cómo leer cada tarjeta</summary>
+    <dl className="cleg-g">
+      <dt className="cleg-main">Plazo contra lo contratado</dt>
+      <dd><b>Es el dato principal.</b> Días entre el fin de obra proyectado en MS Project y el fin de la tarea "Contratada". <b style={{color:'var(--ok)'}}>Verde</b>: en plazo o antes. <b style={{color:'var(--warn)'}}>Amarillo</b>: hasta 15 días después. <b style={{color:'var(--err)'}}>Rojo</b>: más de 15 días después. Si hay standby o lluvias/demoras se muestra el desvío neto (el bruto menos esos días).</dd>
+      <dt>Etiqueta de color</dt>
+      <dd>Semáforo de la obra: combina el plazo y el porcentaje de tareas vencidas, y manda el peor de los dos. "Revisar datos" aparece cuando el desvío supera los 180 días: casi siempre es una fecha mal cargada.</dd>
+      <dt>Barra y %</dt>
+      <dd>Avance real, ponderado por duración. La marca negra es el avance que el plan dice que debería llevar hoy.</dd>
+      <dt>Plan a hoy · pts</dt>
+      <dd>Avance esperado según la línea base (o el cronograma vigente si no hay línea base) y la diferencia con el real, en puntos. Verde hasta −2, ámbar hasta −10, rojo más allá.</dd>
+      <dt>hechas · vencidas · vencen en 7 d</dt>
+      <dd>Tareas terminadas sobre el total · tareas cuyo fin ya pasó y no están terminadas · tareas sin terminar que vencen en los próximos 7 días.</dd>
+      <dt>Mayores demoras</dt>
+      <dd>Las 3 tareas vencidas más atrasadas, con su contratista y los días de atraso.</dd>
+      <dt>⏸ standby · 🌧 lluvias/demoras</dt>
+      <dd>Días de pausa y de lluvias o demoras detectados por el nombre de las tareas. Se descuentan del desvío neto.</dd>
+      <dt>◎ Metas · próxima meta</dt>
+      <dd>Metas internas por rubro cargadas en el Gantt. Si la obra no tiene, se muestra el próximo hito de MS Project.</dd>
+      <dt>📄 fecha</dt>
+      <dd>Última vez que se guardó el cronograma. Se pone ámbar a los 10 días y roja a los 30.</dd>
+    </dl>
+  </details>;
 }
 
 /* Mayores demoras de la obra: las 3 tareas vencidas más atrasadas, con contratista y días */
@@ -4203,6 +4276,7 @@ function App({onLogout,empInfo=BAUVEK,isAdmin=false}){
           {(()=>{const ls=d?.lastSaved||(p.modified?new Date(p.modified):null);if(!ls||isNaN(ls))return null;const n=daysAgo(ls);const cls=n>30?'var(--err)':n>10?'var(--warn)':'var(--c2)';return <span style={{color:cls}} title={'Última modificación: '+fD(ls)}>📄 {fD(ls)}</span>})()}
         </div>
         {h&&<Fragment>
+          {!esProy&&<PlazoRow h={h}/>}
           <div className="pcard2-bar"><div className="pcard2-fill" style={{width:`${h.avg}%`,background:dotColor}}/>{h.esp!==null&&h.avg<100&&<span className="pcard2-plan" style={{left:`calc(${Math.min(h.esp,100)}% - 1px)`}} title={`Plan: ${h.esp} %`}/>}</div>
           <div className="pcard2-stats">
             <span className="pc-avg">{h.avg}%</span>
@@ -4261,6 +4335,7 @@ function App({onLogout,empInfo=BAUVEK,isAdmin=false}){
             <p>Exportá cada obra desde MS Project (Archivo → Guardar como → XML) y subila desde Datos. Para ver estado, comitente y ubicación de cada obra, subí también el Excel de proyectos.</p>
             <button className="btn" onClick={()=>setShowDatos(true)}>Abrir Datos</button>
           </div>}
+          <CardLegend/>
           <div className="pgrid2">
             {filteredActive.map(renderCard)}
           </div>
