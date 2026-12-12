@@ -655,6 +655,31 @@ button.logo{border:none;background:none;color:var(--c0);font-family:var(--ff);fo
 .sc-how b{color:var(--c0)}
 .dem-exp{font-size:12px;color:var(--c1);line-height:1.5;margin:0 0 12px;padding:10px 12px;border-left:3px solid var(--b0);background:var(--bg-2);border-radius:3px}
 .dem-exp b{color:var(--c0)}
+.ovc{margin:10px 0 4px}
+.ovc-sum{font-size:13px;color:var(--c1);line-height:1.5;margin:0 0 12px}
+.ovc-sum b{color:var(--c0)}
+.ovc-rows{position:relative;display:grid;grid-template-columns:92px 1fr;gap:8px 10px;align-items:center}
+.ovc-lbl{font-size:12px;font-weight:600;color:var(--c0);line-height:1.25}
+.ovc-lbl small{display:block;font-weight:400;color:var(--c2);font-size:11px}
+.ovc-track{position:relative;height:36px}
+.ovc-bar{display:flex;height:100%;border-radius:3px;overflow:hidden;background:var(--bg-2)}
+.ovc-seg{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;font-family:var(--fm)}
+.ovc-mark{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--c0);pointer-events:none}
+.ovc-mark span{position:absolute;top:-16px;left:4px;font-size:10px;color:var(--c1);white-space:nowrap;font-weight:600}
+.ovc-leg{display:flex;flex-wrap:wrap;gap:6px 18px;margin:12px 0 4px;font-size:12px;color:var(--c1)}
+.ovc-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.ovc-leg b{font-family:var(--fm);color:var(--c0)}
+.ovc-why{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.ovc-w{border:1px solid var(--b1);border-left:3px solid var(--wc);border-radius:var(--r-s);padding:10px 12px;background:var(--bg-el)}
+.ovc-w h4{margin:0 0 6px;font-size:12px;color:var(--c0)}
+.ovc-w h4 span{font-family:var(--fm);color:var(--wc)}
+.ovc-w .it{display:flex;gap:10px;font-size:11px;padding:3px 0;border-top:1px solid var(--b1);color:var(--c1)}
+.ovc-w .it:first-of-type{border-top:none}
+.ovc-w .it .n{flex:1;min-width:0}
+.ovc-w .it .n small{display:block;color:var(--c2)}
+.ovc-w .it .d{font-family:var(--fm);font-weight:700;color:var(--c0);white-space:nowrap}
+.ovc-w .nota{font-size:11px;color:var(--c2);margin-top:6px;line-height:1.4}
+@media(max-width:700px){.ovc-rows{grid-template-columns:1fr}}
 .dem-h{font-size:11px;font-weight:600;color:var(--c2);text-transform:uppercase;letter-spacing:.5px;margin:0 0 6px}
 .kpi .kpi-d{font-size:11px;color:var(--c2);margin-top:6px;line-height:1.35}
 
@@ -1619,6 +1644,58 @@ function SCurve({data}){
   </div>;
 }
 
+/* ═══════ Obra contratada vs obra real ═══════
+   Plazo real = obra + días ajenos (standby, lluvias/demoras/feriados/paros, detectados por nombre) + demoras propias.
+   Demoras propias = lo que queda del desvío bruto después de descontar los días ajenos (es el desvío neto del semáforo). */
+function ObraVsContratada({h,rows}){
+  if(!h||!h.hasContratada||h.color==='q'||h.desvioBruto===null||h.desvioBruto===undefined)return null;
+  const ini=h.iniContratado||h.iniObra;
+  if(!ini||!h.finContratado||!h.finObra)return null;
+  const C=Math.max(1,dB(ini,h.finContratado)),R=Math.max(1,dB(ini,h.finObra));
+  const sb=h.standbyDays||0,ll=h.lluviaDays||0,aj=sb+ll,bruto=R-C;
+  const propias=Math.max(0,bruto-aj),obra=Math.max(0,R-aj-propias);
+  const total=obra+aj+propias,scale=Math.max(C,total);
+  const w=n=>(n/scale*100)+'%';
+  const CO={obra:'var(--c1)',sb:'var(--warn)',ll:'#d97706',pr:'var(--err)'};
+  const segs=[{k:'obra',l:'Obra',d:obra,c:CO.obra},{k:'sb',l:'Standby',d:sb,c:CO.sb},{k:'ll',l:'Lluvias y demoras',d:ll,c:CO.ll},{k:'pr',l:'Demoras propias',d:propias,c:CO.pr}].filter(x=>x.d>0);
+  const Seg=({x})=><div className="ovc-seg" style={{width:w(x.d),background:x.c}} title={`${x.l}: ${x.d} días`}>{x.d/scale>0.07?`${x.d} d`:''}</div>;
+  /* Resumen en palabras */
+  const partes=[sb>0&&`${sb} d de standby`,ll>0&&`${ll} d de lluvias/demoras`].filter(Boolean).join(' y ');
+  let sum;
+  if(bruto<=0) sum=<Fragment>Se proyecta terminar en <b>{R} días</b> contra <b>{C} contratados</b>: {bruto===0?'justo en fecha':<b>{-bruto} d antes</b>}.{aj>0&&<Fragment> Incluye {partes}; la obra pura tomaría {obra} d.</Fragment>}</Fragment>;
+  else sum=<Fragment>Se proyecta terminar en <b>{R} días</b> contra <b>{C} contratados</b>: <b>{bruto} d de más</b>.{' '}
+    {aj===0?<Fragment>Todo el atraso es propio: <b>{propias} d</b>.</Fragment>
+      :propias>0?<Fragment>De esos {bruto} d, <b>{aj} d son ajenos</b> ({partes}) y <b>{propias} d son demoras propias</b>.</Fragment>
+      :<Fragment>Los <b>{aj} d ajenos</b> ({partes}) explican todo el atraso: sin ellos la obra tomaría {obra} d, {C-obra} menos que lo contratado.</Fragment>}</Fragment>;
+  /* Porqués */
+  const detalle=(arr)=>(arr||[]).filter(x=>x.days>0).sort((a,b)=>b.days-a.days);
+  const sbD=detalle(h.standbyDetail),llD=detalle(h.lluviaDemoraDetail);
+  const rx=/stand[\s\-]?by|lluvia|demora|no laborable|feriado|\bparo\b/i;
+  const tarde=(rows||[]).filter(r=>r.devFin>2&&!isCtrlTask(r)&&!rx.test(r.name)).sort((a,b)=>b.devFin-a.devFin).slice(0,5);
+  const inicioTarde=h.iniContratado&&h.iniObra?dB(h.iniContratado,h.iniObra):0;
+  const Lista=({arr})=>arr.map((x,i)=><div className="it" key={i}><span className="n">{x.name}<small>{fD(x.start)} → {fD(x.finish)}</small></span><span className="d">{x.days} d</span></div>);
+  return <div className="ovc">
+    <div className="ovc-sum">{sum}</div>
+    <div className="ovc-rows">
+      <div className="ovc-lbl">Contratada<small>{fD(ini)} → {fD(h.finContratado)}</small></div>
+      <div className="ovc-track"><div className="ovc-bar"><div className="ovc-seg" style={{width:w(C),background:CO.obra}}>{C} d</div></div></div>
+      <div className="ovc-lbl">Real proyectada<small>{fD(ini)} → {fD(h.finObra)}</small></div>
+      <div className="ovc-track"><div className="ovc-bar">{segs.map(x=><Seg key={x.k} x={x}/>)}</div>
+        <div className="ovc-mark" style={{left:w(C)}} title={`Fin contratado: ${fD(h.finContratado)}`}><span>fin contratado</span></div></div>
+    </div>
+    <div className="ovc-leg">{segs.map(x=><span key={x.k}><i style={{background:x.c}}/>{x.l} <b>{x.d} d</b></span>)}<span style={{color:'var(--c2)'}}>días corridos</span></div>
+    <div className="ovc-why">
+      {sb>0&&<div className="ovc-w" style={{'--wc':CO.sb}}><h4>Standby · <span>{sb} d</span></h4><Lista arr={sbD}/><div className="nota">Pausas de obra detectadas por el nombre de la tarea ("standby"). El motivo está en el nombre: conviene escribirlo ahí.</div></div>}
+      {ll>0&&<div className="ovc-w" style={{'--wc':CO.ll}}><h4>Lluvias y demoras · <span>{ll} d</span></h4><Lista arr={llD}/><div className="nota">Tareas con "lluvia", "demora", "no laborable", "feriado" o "paro" en el nombre.</div></div>}
+      {propias>0&&<div className="ovc-w" style={{'--wc':CO.pr}}><h4>Demoras propias · <span>{propias} d</span></h4>
+        {inicioTarde>7&&<div className="it"><span className="n">La obra arrancó el {fD(h.iniObra)}<small>{inicioTarde} d después del inicio contratado ({fD(h.iniContratado)})</small></span><span className="d">+{inicioTarde} d</span></div>}
+        {tarde.map(r=><div className="it" key={r.uid}><span className="n">{r.name}<small>{entV(r,'Contratista')||'Sin contratista'} · fin {fD(r.blFinish)} → {fD(r.finish)}</small></span><span className="d">+{r.devFin} d</span></div>)}
+        {!tarde.length&&!(inicioTarde>7)&&<div className="nota" style={{marginTop:0}}>Esta obra no tiene línea base con tareas corridas: no se puede mostrar dónde se acumuló.</div>}
+        <div className="nota">Es lo que queda del desvío después de descontar los días ajenos. La lista muestra las tareas que más se corrieron contra la línea base: indica dónde se acumuló el atraso, pero no todas definen la fecha final de la obra.</div></div>}
+    </div>
+  </div>;
+}
+
 /* ═══════ Demoras sub-tab ═══════ */
 function DemorasView({data,health}){
   if(!data)return null;
@@ -1663,6 +1740,7 @@ function DemorasView({data,health}){
     {health&&health.hasContratada&&<div style={{marginBottom:14}}>
       <div className="dem-h">Contra lo contratado</div>
       <PlazoRow h={health}/>
+      <ObraVsContratada h={health} rows={rows}/>
       <div className="sc-note" style={{marginTop:6}}>Es el plazo de la obra completa: fin proyectado en el cronograma contra el fin de la tarea "Contratada". Es lo que se le debe al cliente; lo de abajo mide el cumplimiento del plan, tarea por tarea.</div>
     </div>}
     <div className="dem-h">Contra la línea base · tarea por tarea</div>
@@ -2850,6 +2928,7 @@ function calcHealth(data){
     esp,espSrc:useBL?'línea base':'cronograma',gapPts,soon,delays,nLate:late.length,
     contratadaName:contratadaTask?.name||null,obraName:obraTask?.name||null,
     finContratado,finObra,desvioBruto,desvioNeto,
+    iniContratado:contratadaTask?.start||null,iniObra:obraTask?.start||null,
     standbyDays,standbyDetail,lluviaDays,lluviaDemoraDetail,hasContratada:!!finContratado};
 }
 
