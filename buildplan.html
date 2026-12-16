@@ -397,6 +397,12 @@ body{font-family:var(--ff);background:var(--bg-0);color:var(--c0);font-size:14px
 .pc-dl-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pc-dl-c{color:var(--c1);max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pc-dl-d{color:var(--err);white-space:nowrap;font-weight:600}
+.pcard2 .pcard2-bar{height:10px;border-radius:3px;margin-top:6px}
+.pcard2 .pcard2-fill{border-radius:3px}
+.pcard2 .pcard2-plan{width:3px}
+.pcard2 .pcard2-stats{gap:4px 16px;font-size:14px;margin-top:2px}
+.pcard2 .pcard2-stats .pc-avg{font-size:26px;font-weight:700;line-height:1;color:var(--c0)}
+.pcard2 .pc-row{font-size:13px}
 .pcard2-bottom{display:flex;justify-content:space-between;font-size:11px;color:var(--c2);font-family:var(--fm)}
 .pgrid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}
 
@@ -4394,15 +4400,7 @@ function App({onLogout,empInfo=BAUVEK,isAdmin=false}){
             {h.soon>0&&<span style={{color:'var(--warn)'}} title="Tareas sin terminar que vencen en los próximos 7 días">{h.soon} vencen en 7 d</span>}
           </div>
           <PlanRow h={h}/>
-          {conAct&&conAct.obras[p.key]?<ConCardBlock o={conAct.obras[p.key]} name={conAct.name}/>:<DelayList h={h}/>}
-          {h.standbyDays>0&&<div className="pc-row"><span>⏸ {h.standbyDays}d standby</span></div>}
-          {h.lluviaDays>0&&<div className="pc-row"><span>🌧 {h.lluviaDays}d lluvias/demoras</span></div>}
-          {(()=>{const d=pData[p.key];const ms=d?metas.filter(m=>m.archivo===p.file).map(m=>calcMeta(m,d)):[];if(!ms.length)return null;
-            const mal=ms.filter(r=>META_MAL.has(r.st)).length,atn=ms.filter(r=>r.st==='atn').length;
-            return <div className="pc-row" title="Metas internas por rubro"><span style={{color:mal?'var(--err)':atn?'var(--warn)':'var(--c2)'}}>◎ {mal?`${mal} meta${mal>1?'s':''} en riesgo`:atn?`${atn} meta${atn>1?'s':''} con atención`:`${ms.length} meta${ms.length>1?'s':''} en fecha`}</span></div>})()}
-          {(()=>{const d=pData[p.key];const nm=d?nextMeta(metas.filter(m=>m.archivo===p.file),d):null;
-            if(nm)return <div className="pc-row" title="Próxima meta interna">Próxima meta: {nm.m.nombre} <span className="mono">{fD(nm.r.fecha)}</span> <span style={{color:META_COL[nm.r.st]}}>{nm.r.label}</span></div>;
-            return h.nextMs?<div className="pc-row" title="Próxima tarea marcada como hito en MS Project">Próximo hito (MS Project): {h.nextMs.name} <span className="mono">{fD(h.nextMs.finish)}</span></div>:null})()}
+          {conAct&&conAct.obras[p.key]&&<ConCardBlock o={conAct.obras[p.key]} name={conAct.name}/>}
         </Fragment>}
         {!h&&isLoading&&<div className="pcard2-loading"><div className="mini-sp"/>Analizando…</div>}
       </div>;
